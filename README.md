@@ -1,116 +1,69 @@
 # GitHub Artifacts Multi-Service Builds
 
-A simple repository with multiple Node.js services and a single GitHub workflow that automatically discovers, builds, and uploads all services to GitHub artifacts in parallel.
+A small example repo where one GitHub Actions workflow finds every Node.js service, builds them in parallel and uploads each build as an artifact.
 
-## Structure
+- For people who keep several services in one repo and want one build workflow for all of them.
+- Add a new service folder and it gets built. No workflow edits needed.
 
-```
-├── service-1/          # Node.js service (port 3001)
-│   ├── src/index.js
-│   └── package.json
-├── service-2/          # Node.js service (port 3002)
-│   ├── src/index.js
-│   └── package.json
-├── service-3/          # Future service (will be auto-discovered)
-│   ├── src/index.js
-│   └── package.json
-├── .github/workflows/
-│   ├── build-and-upload.yml      # Single workflow (discovers & builds all services)
-│   └── list-and-test-builds.yml  # List available builds
-├── .gitignore                    # Root-level gitignore
-└── README.md
-```
+Status: example and experiment. Two demo Express services, not a product.
 
-## How It Works
+## Quick start
 
-1. **Auto-Discovery**: The workflow automatically finds all directories containing `package.json` files
-2. **Parallel Builds**: Uses GitHub's matrix strategy to build services in parallel
-3. **Configurable Concurrency**: Control how many services build simultaneously (default: 5)
-4. **Zero Configuration**: Add any new service without modifying workflows
-
-## Adding New Services
-
-Simply create a new directory with a `package.json` file and the workflow will automatically discover and build it:
+Build a service locally:
 
 ```bash
-mkdir service-3
-cd service-3
-# Create package.json with build script
-# Create src/index.js
-# Push to trigger automatic discovery and build
-```
-
-**No workflow modifications needed!** The system is truly generic.
-
-## Parallel Build Configuration
-
-The workflow supports configurable parallel builds:
-
-- **Default**: 5 services build simultaneously
-- **Manual trigger**: Set `max_concurrent` input to control parallelism
-- **Examples**:
-  - `max_concurrent: 1` - Build one service at a time
-  - `max_concurrent: 10` - Build up to 10 services simultaneously
-  - `max_concurrent: 999` - Build all services at once
-
-## Artifacts
-
-When you push to `main` or `develop`, the workflow creates artifacts for all discovered services:
-
-- `service-1-build-{run-number}-{commit}` - Contains service-1 build
-- `service-2-build-{run-number}-{commit}` - Contains service-2 build
-- `service-3-build-{run-number}-{commit}` - Contains service-3 build (when added)
-
-Each artifact contains:
-- `index.js` - The built service
-- `build-id.txt` - Identifier for the build
-
-## Finding and Running Builds
-
-### Using the GitHub Workflow
-Run the "List Available Builds" workflow manually to see all available artifacts and get GitHub CLI commands.
-
-### Using GitHub CLI Commands
-
-```bash
-# List all build artifacts
-gh run list --limit 20 --json artifacts,headBranch,headSha,conclusion,createdAt | \
-  jq -r '.[] | select(.conclusion == "success") | "\(.headBranch) - \(.headSha) - \(.artifacts[].name)"' | \
-  grep -E 'build-.*-$'
-
-# Download a specific artifact
-gh run download-artifact --name 'service-1-build-123-abc123' --path './downloaded'
-
-# Run the downloaded service
-cd downloaded && node index.js
-```
-
-## Local Development
-
-```bash
-# Service 1
 cd service-1
 npm install
-npm run build
-
-# Service 2  
-cd service-2
-npm install
-npm run build
+npm run build   # copies src/index.js to dist/
 ```
 
-## Service Requirements
+In GitHub, push to `main` or `develop` (or open a pull request into them) and the **Build and Upload Services** workflow runs.
 
-For a directory to be recognized as a service, it must contain:
-- `package.json` file
-- `npm run build` script
-- `src/index.js` file (or whatever your build script expects)
+## Usage
 
-## Key Benefits
+### Add a service
 
-- **Truly Generic**: No hardcoded service names anywhere
-- **Parallel Builds**: Services build simultaneously for faster execution
-- **Configurable Concurrency**: Control build parallelism based on your needs
-- **Scalable**: Works with any number of services
-- **Zero Maintenance**: Add services without touching workflows
-- **Single Workflow**: Everything in one place, easy to understand
+Create a new top-level folder with:
+
+- a `package.json`
+- a `build` script that writes `dist/index.js` (if there is no build script, the workflow copies `src/index.js` to `dist/`)
+
+Push. The workflow picks it up.
+
+### Control how many build at once
+
+Run **Build and Upload Services** by hand and set `max_concurrent` (default `5`).
+For example `1` builds one service at a time.
+
+### Get a build
+
+Each service gets an artifact named `<service>-build-<run number>-<commit sha>`.
+It holds the service's `dist/` folder plus `build-id.txt` and `build-info.json`.
+Artifacts are kept for 30 days.
+
+```bash
+gh run list --workflow "Build and Upload Services"
+gh run download <run-id> -n <artifact-name> -D ./downloaded
+```
+
+You can also run the **List and Test Available Builds** workflow by hand to list recent artifacts.
+
+## How it works
+
+1. A discovery job finds every folder with a `package.json`.
+2. It feeds that list into a matrix job, so each service builds in its own parallel job.
+3. Each job builds, writes build metadata and uploads `dist/` as an artifact.
+
+## Workflows
+
+- `.github/workflows/build-and-upload.yml`: discover, build and upload all services.
+- `.github/workflows/list-and-test-builds.yml`: list and test available builds.
+- `.github/workflows/approval-demo.yml`: demo of a deploy with a manual approval step (staging or production).
+
+## Repo layout
+
+```
+service-1/   Express service (port 3001)
+service-2/   Express service (port 3002)
+.github/workflows/
+```
